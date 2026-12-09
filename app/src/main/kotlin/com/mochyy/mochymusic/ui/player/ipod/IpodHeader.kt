@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,10 +25,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,8 +41,15 @@ import androidx.core.content.ContextCompat
 import com.mochyy.mochymusic.LocalPlayerConnection
 
 // the grey bar along the top of the screen: what you're looking at, play state and battery
+// onToggleLock shows the padlock beside the battery, left out (null) it isn't drawn, like in the style picker's preview
 @Composable
-fun IpodHeader(title: String, scale: IpodScale, modifier: Modifier = Modifier) {
+fun IpodHeader(
+    title: String,
+    scale: IpodScale,
+    locked: Boolean = false,
+    onToggleLock: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
     val playing = rememberIsPlaying()
     val battery = rememberBatteryLevel()
     val colors = LocalIpodLook.current.screen
@@ -59,8 +71,20 @@ fun IpodHeader(title: String, scale: IpodScale, modifier: Modifier = Modifier) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = scale.dp(9f), end = scale.dp(84f)),
+                .padding(start = scale.dp(9f), end = scale.dp(if (onToggleLock != null) 122f else 84f)),
         )
+        if (onToggleLock != null) {
+            // the whole height of the bar is the tap area, the bar is thin
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = scale.dp(78f))
+                    .size(scale.dp(36f), scale.header)
+                    .pointerInput(onToggleLock) { detectTapGestures { onToggleLock() } },
+            ) {
+                drawPadlock(locked)
+            }
+        }
         Canvas(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -72,6 +96,27 @@ fun IpodHeader(title: String, scale: IpodScale, modifier: Modifier = Modifier) {
             drawBattery(battery.value, unit)
         }
     }
+}
+
+// a padlock: closed and blue while the player is locked open, with its arm lifted and grey when it isn't
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPadlock(locked: Boolean) {
+    val unit = size.height / 16f
+    val color = if (locked) LockOn else LockOff
+    val centre = size.width / 2f
+    val bodyW = 9f * unit
+    val bodyH = 7f * unit
+    val bodyTop = size.height / 2f - 0.5f * unit
+    drawRoundRect(color, topLeft = Offset(centre - bodyW / 2f, bodyTop), size = Size(bodyW, bodyH), cornerRadius = CornerRadius(1.4f * unit))
+    val radius = 2.6f * unit
+    val legTop = bodyTop - 2.2f * unit
+    val arm = Path().apply {
+        moveTo(centre - radius, bodyTop)
+        lineTo(centre - radius, legTop)
+        arcTo(Rect(centre - radius, legTop - radius, centre + radius, legTop + radius), 180f, 180f, false)
+        // closed, the arm reaches the body, open, its right leg stops short of it
+        lineTo(centre + radius, if (locked) bodyTop else bodyTop - 0.9f * unit)
+    }
+    drawPath(arm, color, style = Stroke(width = 1.7f * unit, cap = StrokeCap.Round))
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlayState(playing: Boolean, unit: Float) {
@@ -148,5 +193,7 @@ private fun Intent.batteryFraction(): Float? {
 
 private val PlayBrush = Brush.verticalGradient(listOf(Color(0xFF9AD6FF), Color(0xFF2A8BDD)))
 private val BatteryShell = Color(0xFF6E6E6E)
+private val LockOn = Color(0xFF2A8BDD)
+private val LockOff = Color(0xFF8A8A8A)
 private val BatteryFull = Brush.verticalGradient(listOf(Color(0xFFD9F5B6), Color(0xFF9BD563), Color(0xFF6DAE34)))
 private val BatteryLow = Brush.verticalGradient(listOf(Color(0xFFFFC2B8), Color(0xFFF0624D), Color(0xFFC9311F)))

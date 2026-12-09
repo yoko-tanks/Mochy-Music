@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -51,6 +52,7 @@ import com.mochyy.mochymusic.ui.player.styles.rememberStyleShowing
 import com.mochyy.mochymusic.ui.player.styles.whileStyleInteractive
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import com.mochyy.mochymusic.ui.utils.stableSystemBars
+import com.mochyy.mochymusic.constants.PlayerLockedKey
 import com.mochyy.mochymusic.constants.PlayerStatusBarDefault
 import com.mochyy.mochymusic.constants.PlayerStatusBarKey
 import com.mochyy.mochymusic.ui.player.findActivity
@@ -123,6 +125,13 @@ private fun IpodFace(geometry: IpodGeometry, preview: Boolean, density: Density)
     val open by remember(sheet) { derivedStateOf { sheet == null || sheet.isExpanded } }
     val marquee = open && !preview
 
+    val (locked, setLocked) = rememberPreference(PlayerLockedKey, defaultValue = false)
+    // the lock only holds while the ipod is the style on screen, so switching style (or leaving this one) always lets the player close again
+    DisposableEffect(sheet, locked, preview) {
+        if (sheet != null && !preview) sheet.locked = locked
+        onDispose { if (sheet != null && !preview) sheet.locked = false }
+    }
+
     BarTimeout(nowPlaying)
     Chevron(geometry, sheet, preview, density)
 
@@ -150,7 +159,7 @@ private fun IpodFace(geometry: IpodGeometry, preview: Boolean, density: Density)
                 .background(look.screen.background),
         ) {
             Column(Modifier.fillMaxSize()) {
-                TitleBar(nav, coverFlow, scale)
+                TitleBar(nav, coverFlow, scale, locked, if (preview || sheet == null) null else ({ setLocked(!locked) }))
                 IpodPages(nav, Modifier.fillMaxWidth().weight(1f)) { entry, slideX, sidebarOnly, curtainOpen, showCoverCycle ->
                     IpodPageContent(
                         entry = entry,
@@ -189,10 +198,10 @@ private fun BarTimeout(nowPlaying: IpodNowPlayingState) {
 
 // read here so a page change only redraws the header, not the whole face; a turned over album names itself
 @Composable
-private fun TitleBar(nav: IpodNavigator, coverFlow: IpodCoverFlowState, scale: IpodScale) {
+private fun TitleBar(nav: IpodNavigator, coverFlow: IpodCoverFlowState, scale: IpodScale, locked: Boolean, onToggleLock: (() -> Unit)?) {
     val page = nav.top.page
     val title = if (page == IpodPage.CoverFlow && coverFlow.flipped) coverFlow.current?.title ?: page.displayTitle() else page.displayTitle()
-    IpodHeader(title, scale)
+    IpodHeader(title, scale, locked, onToggleLock)
 }
 
 // one page of the menu tree: a list, a split-screen sidebar with its cover slideshow, cover flow or now playing
