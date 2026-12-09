@@ -850,6 +850,13 @@ class BottomSheetState(
     /** Optional handler run before collapsing on Back (e.g. closing Lyrics or Queue first). */
     var backInterceptor: (() -> Boolean)? = null
 
+    // set by the ipod style's padlock. while it's on, the open player can't be folded down: swiping, back, the chevron and pulling a list past its top all end up here and do nothing
+    var locked by mutableStateOf(false)
+
+    // only holds an open player open, so a locked mini player can still be pulled up and let go
+    private val holdsOpen: Boolean
+        get() = locked && anchor() == expandedAnchor
+
     val dismissedBound: Dp
         get() = animatable.lowerBound!!
 
@@ -891,6 +898,7 @@ class BottomSheetState(
     }
 
     fun collapse(animationSpec: AnimationSpec<Dp>) {
+        if (holdsOpen) return
         onAnchorChanged(collapsedAnchor)
         coroutineScope.launch {
             animatable.animateTo(collapsedBound, animationSpec)
@@ -954,6 +962,7 @@ class BottomSheetState(
 
     // moves the held sheet with the finger (px, down positive), never past open or the mini player
     fun dragHeld(deltaPx: Float, density: Float) {
+        if (holdsOpen) return
         heldAt = (heldAt - (deltaPx / density).dp).coerceIn(collapsedBound, expandedBound)
         val target = heldAt
         coroutineScope.launch { animatable.snapTo(target) }
@@ -961,8 +970,10 @@ class BottomSheetState(
 
     // lets the sheet go at the finger's speed (px/s, down positive): a fast flick lands fast, a slow one eases in slowly, never past the end
     fun release(velocityPx: Float, density: Float, collapse: Boolean) {
-        val target = if (collapse) collapsedBound else expandedBound
-        onAnchorChanged(if (collapse) collapsedAnchor else expandedAnchor)
+        // locked, a swipe down is let go back to open instead of closing
+        val closing = collapse && !holdsOpen
+        val target = if (closing) collapsedBound else expandedBound
+        onAnchorChanged(if (closing) collapsedAnchor else expandedAnchor)
         // the sheet's value grows upward, the finger's speed is measured downward
         val velocity = -velocityPx / density
         // a held sheet may still have a snap on its way, so it starts from where the finger left it
