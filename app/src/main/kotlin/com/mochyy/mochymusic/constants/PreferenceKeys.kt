@@ -91,6 +91,8 @@ val LarpModeKey = booleanPreferencesKey("larpMode")
 val LarpLevelKey = stringPreferencesKey("larpLevel")
 // a swipe down anywhere on the open player closes it, not only from its top and cover (#121)
 val PlayerSwipeDownAnywhereKey = booleanPreferencesKey("playerSwipeDownAnywhere")
+// the padlock on the ipod style: while it's on, the open player can't be closed by swiping, back or the chevron
+val PlayerLockedKey = booleanPreferencesKey("playerLocked")
 // pulling the mini player up carries the player on the finger and lets it go at the finger's speed; off, any pull up opens it on its own spring
 val PlayerSwipeUpFollowsKey = booleanPreferencesKey("playerSwipeUpFollows")
 val DeveloperModeKey = booleanPreferencesKey("developerMode")
